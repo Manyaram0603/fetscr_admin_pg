@@ -55,6 +55,7 @@ async function scrapeGoogle(fullQuery, startIndex = 1) {
   }));
 }
 
+// ----------------- CLUSTER MODE -----------------
 if (cluster.isPrimary) {
   const numCPUs = os.cpus().length;
   console.log(`⚡ Master running. Forking ${numCPUs} workers...`);
@@ -73,8 +74,9 @@ if (cluster.isPrimary) {
     next();
   });
 
+// ✅ Initialize DB
   initDB();
-
+// Root
   app.get("/", (req, res) => {
     res.json({ success: true, message: "FETSCR backend is running (PostgreSQL)" });
   });
@@ -189,6 +191,41 @@ if (cluster.isPrimary) {
       return res.status(401).json({ success: false, error: "Invalid token" });
     }
   }
+
+  // ----------------- Update Profile -----------------
+app.post("/update-profile", authenticate, async (req, res) => {
+  try {
+    const { name, email,number,  newPassword } = req.body;
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ success: false, error: "User not found" });
+
+    let hashedPassword = null;
+    if (newPassword && newPassword.trim().length > 0) {
+      hashedPassword = await bcrypt.hash(newPassword, 10);
+    }
+
+    const updatedUser = await User.updateProfile(req.user.id, {
+      name: name || user.name,
+      email: email || user.email,
+      number: number || user.number,   // <-- update phone number
+      password: hashedPassword || user.password,
+    });
+
+    res.json({
+      success: true,
+      message: "Profile updated",
+      user: {
+        id: updatedUser.id,
+        name: updatedUser.name,
+        email: updatedUser.email,
+        number: updatedUser.number,    // <-- return number
+      },
+    });
+  } catch (err) {
+    console.error("update-profile error:", err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
 
   // --- Get current user's active plan ---
   app.get("/getPlan", authenticate, async (req, res) => {
@@ -384,6 +421,7 @@ if (cluster.isPrimary) {
     }
   });
 
+  // ----------------- History -----------------
   app.get("/my-scrapes", authenticate, async (req, res) => {
     try {
       const history = await ScrapedQuery.findByUser(req.user.id);

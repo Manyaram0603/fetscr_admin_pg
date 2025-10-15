@@ -10,9 +10,10 @@ export default function Results() {
   const navigate = useNavigate();
   const tableRef = useRef(null);
 
-  const [results, setResults] = useState([]);
+  const [results, setResults] = useState({});
   const [query, setQuery] = useState("");
 
+  // ------------------ LOAD RESULTS ------------------
   useEffect(() => {
     const s = location.state;
     if (s?.results) {
@@ -27,29 +28,39 @@ export default function Results() {
       if (stored) {
         try {
           const parsed = JSON.parse(stored);
-          setResults(parsed.results || []);
+          setResults(parsed.results || {});
           setQuery(parsed.query || "");
         } catch {
-          setResults([]);
+          setResults({});
         }
       }
     }
   }, [location.state]);
 
+  const keywordList = Object.keys(results || {});
+
   // ------------------ CSV DOWNLOAD ------------------
   const downloadCSV = () => {
-    const header = ["Name", "Title", "Link", "Snippet", "Image"];
-    const rows = (results || []).map((r) => [
-      r.name || "",
-      r.title || "",
-      r.link || "",
-      (r.snippet || "").replace(/[\r\n]+/g, " "),
-      r.image || "",
-    ]);
+    if (!keywordList.length) return alert("No data available.");
+
+    const header = ["#"].concat(keywordList);
+    const maxRows = Math.max(...keywordList.map(k => results[k].length || 0));
+
+    const rows = Array.from({ length: maxRows }).map((_, i) => {
+      const row = [i + 1];
+      for (const kw of keywordList) {
+        const item = results[kw][i];
+        if (item)
+          row.push(
+            `${item.title || ""} - ${item.snippet || ""} (${item.link || ""})`
+          );
+        else row.push("");
+      }
+      return row;
+    });
+
     const csv = [header, ...rows]
-      .map((row) =>
-        row.map((cell) => `${String(cell).replace(/"/g, '""')}`).join(",")
-      )
+      .map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(","))
       .join("\r\n");
 
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -63,43 +74,41 @@ export default function Results() {
 
   // ------------------ PDF DOWNLOAD ------------------
   const downloadPDF = () => {
-    const doc = new jsPDF();
+    if (!keywordList.length) return alert("No data available.");
+
+    const doc = new jsPDF({ orientation: "landscape" });
     doc.setFontSize(12);
 
-    const tableColumn = ["#", "Name", "Link"];
+    doc.text(`FetScr Results ${query ? `for: "${query}"` : ""}`, 14, 15);
+
+    const tableColumn = ["#"].concat(keywordList);
+    const maxRows = Math.max(...keywordList.map(k => results[k].length || 0));
     const tableRows = [];
 
-    results.forEach((r, index) => {
-      tableRows.push([index + 1, r.name || "", r.link || ""]);
-    });
-
-    doc.text(`FetScr Results ${query ? `for: "${query}"` : ""}`, 14, 15);
+    for (let i = 0; i < maxRows; i++) {
+      const row = [i + 1];
+      for (const kw of keywordList) {
+        const item = results[kw][i];
+        if (item)
+          row.push(`${item.title || ""}\n${item.link || ""}`);
+        else row.push("-");
+      }
+      tableRows.push(row);
+    }
 
     autoTable(doc, {
       head: [tableColumn],
       body: tableRows,
       startY: 25,
-      styles: { fontSize: 10, cellWidth: "wrap" },
-      columnStyles: {
-        1: { cellWidth: 80 },
-        2: { cellWidth: 80 },
-      },
+      styles: { fontSize: 8, cellWidth: "wrap" },
       headStyles: { fillColor: [22, 160, 133] },
-      didDrawCell: (data) => {
-        if (data.column.index === 2 && data.cell.raw) {
-          doc.setTextColor(0, 0, 255);
-          doc.textWithLink("", data.cell.x + 2, data.cell.y + data.cell.height / 2 + 2, {
-            url: data.cell.raw,
-          });
-        }
-      },
     });
 
     doc.save("fetscr_results.pdf");
   };
 
   // ------------------ RENDER ------------------
-  if (!results || results.length === 0) {
+  if (!keywordList.length) {
     return (
       <div className="results-page">
         <p>No results to show. Try a new search.</p>
@@ -108,16 +117,23 @@ export default function Results() {
     );
   }
 
+  // ------------------ TABLE DISPLAY ------------------
   return (
     <div className="results-page">
       <div className="results-header">
-        <h2>Results {query ? `for: "${query}" ` : ""}</h2>
+        <h2>
+          Results {query ? `for: "${query}"` : ""} ({keywordList.length} keywords)
+        </h2>
         <div className="results-actions-row">
-          <button className="results-btn" onClick={downloadCSV}>Download CSV</button>
+          <button className="results-btn" onClick={downloadCSV}>
+            Download CSV
+          </button>
           <button className="results-btn recommended" onClick={downloadPDF}>
             Download PDF <span className="pdf-recommended-label">(Recommended)</span>
           </button>
-          <button className="results-btn" onClick={() => navigate("/home")}>New Search</button>
+          <button className="results-btn" onClick={() => navigate("/home")}>
+            New Search
+          </button>
         </div>
       </div>
 
@@ -126,34 +142,37 @@ export default function Results() {
           <thead>
             <tr>
               <th>#</th>
-              <th>Name</th>
-              <th>Snippet</th>
-              <th>Link</th>
-              <th>Image</th>
+              {keywordList.map((kw, i) => (
+                <th key={i}>{kw}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {results.map((r, idx) => (
-              <tr key={idx}>
-                <td>{idx + 1}</td>
-                <td>{r.name}</td>
-                <td className="snippet">{r.snippet}</td>
-                <td>
-                  {r.link ? (
-                    <a href={r.link} target="_blank" rel="noreferrer">
-                      Open
-                    </a>
-                  ) : (
-                    "-"
-                  )}
-                </td>
-                <td>
-                  {r.image ? (
-                    <img src={r.image} alt="" style={{ width: 60 }} />
-                  ) : (
-                    "-"
-                  )}
-                </td>
+            {Array.from({
+              length: Math.max(...keywordList.map(k => results[k].length)),
+            }).map((_, rowIdx) => (
+              <tr key={rowIdx}>
+                <td>{rowIdx + 1}</td>
+                {keywordList.map((kw, colIdx) => {
+                  const item = results[kw][rowIdx];
+                  return (
+                    <td key={colIdx}>
+                      {item ? (
+                        <>
+                          <div><strong>{item.title}</strong></div>
+                          <div className="snippet">{item.snippet}</div>
+                          {item.link && (
+                            <a href={item.link} target="_blank" rel="noreferrer">
+                              Visit
+                            </a>
+                          )}
+                        </>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>

@@ -1,17 +1,16 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import "./Home.css";
 
 const SERVER = "http://localhost:5000";
 
 export default function Home() {
   const [query, setQuery] = useState("");
-  const [keywords, setKeywords] = useState("");
+  const [keywords, setKeywords] = useState(""); // NEW FIELD
   const [loading, setLoading] = useState(false);
   const [recentQueries, setRecentQueries] = useState([]);
   const [planInfo, setPlanInfo] = useState(null);
   const navigate = useNavigate();
-  const location = useLocation();
 
   useEffect(() => {
     const stored = localStorage.getItem("fetscr_recent_queries");
@@ -22,12 +21,9 @@ export default function Home() {
         setRecentQueries([]);
       }
     }
-  }, []);
-
-  // Reload plan when location changes (e.g. after payment success and navigate("/home"))
-  useEffect(() => {
     loadPlan();
-  }, [location]);
+    // eslint-disable-next-line
+  }, []);
 
   async function loadPlan() {
     try {
@@ -38,33 +34,30 @@ export default function Home() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
-      if (res.ok && data.success) setPlanInfo(data.plan);
-      else setPlanInfo(null);
+      if (res.ok && data.success) {
+        setPlanInfo(data.plan);
+      } else {
+        setPlanInfo(null);
+      }
     } catch (err) {
       console.error("loadPlan error:", err);
       setPlanInfo(null);
     }
   }
 
-  const handleSearch = async (e, customQuery) => {
+  const handleSearch = async (e, customQuery, customKeywords) => {
     if (e) e.preventDefault();
+
     const finalQuery = customQuery || query.trim();
-    if (!finalQuery) {
+    const finalKeywords = customKeywords ?? keywords.trim();
+    if (!finalQuery && !finalKeywords) {
       alert("Please enter a query");
-      return;
-    }
-    // Check remaining queries before scraping
-    const remainingQueries = planInfo
-      ? (planInfo.queries_remaining ??
-          Math.max(0, (planInfo.allowed_queries || 0) - (planInfo.queries_used || 0)))
-      : 0;
-    if (remainingQueries <= 0) {
-      alert("Query limit reached. Please upgrade your plan.");
       return;
     }
 
     try {
       setLoading(true);
+
       const token = localStorage.getItem("fetscr_token");
       if (!token) {
         alert("Please login to scrape data.");
@@ -76,47 +69,47 @@ export default function Home() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          Authorization:` Bearer ${token}`,
         },
-        body: JSON.stringify({ query: finalQuery, keywords, pages: 3 }),
+        // Pass both query and keywords as requested
+        body: JSON.stringify({ query: finalQuery, keywords: finalKeywords, pages: 3 }),
       });
 
       const data = await res.json();
-
       if (!res.ok || !data.success) {
         throw new Error(data.error || "Scrape failed");
       }
 
       sessionStorage.setItem(
         "fetscr_results",
-        JSON.stringify({ results: data.results, query: finalQuery })
+        JSON.stringify({ results: data.results, query: finalQuery, keywords: finalKeywords })
       );
 
       const newRecent = [
         {
           query: finalQuery,
+          keywords: finalKeywords,
           count: data.results.length,
           time: new Date().toISOString(),
         },
-        ...recentQueries.filter((r) => r.query !== finalQuery),
+        ...recentQueries.filter((r) => r.query !== finalQuery || r.keywords !== finalKeywords),
       ].slice(0, 5);
 
       setRecentQueries(newRecent);
       localStorage.setItem("fetscr_recent_queries", JSON.stringify(newRecent));
 
-      setPlanInfo((prev) => ({
-        ...(prev || {}),
-        plan_type: data.plan_type ?? (prev && prev.plan_type),
-        allowed_queries: data.allowed_queries ?? (prev && prev.allowed_queries),
-        queries_remaining: data.queries_remaining,
-        queries_used: data.queries_used,
-        results_per_query: data.results_per_query ?? (prev && prev.results_per_query),
-      }));
+      if (data.queries_remaining !== undefined) {
+        setPlanInfo({
+          ...(planInfo || {}),
+          queries_remaining: data.queries_remaining,
+          queries_used: data.queries_used,
+          results_per_query: data.results_per_query,
+        });
+      }
 
       navigate("/results", {
-        state: { results: data.results, query: finalQuery },
+        state: { results: data.results, query: finalQuery, keywords: finalKeywords },
       });
-
     } catch (err) {
       console.error(err);
       alert("Error: " + (err.message || "Unknown error"));
@@ -125,40 +118,43 @@ export default function Home() {
     }
   };
 
-  const renderPlanCard = () => {
-    const PLAN = planInfo?.plan_type || "Free";
-    const REMAIN = planInfo
-      ? (planInfo.queries_remaining ??
-          Math.max(0, (planInfo.allowed_queries || 0) - (planInfo.queries_used || 0)))
-      : 0;
-    const RESULTS = planInfo?.results_per_query || 0;
-
-    return (
-      <div className="plan-box">
-        <div className="plan-details">
-          <span>
-            <strong>Plan:</strong> {PLAN} &nbsp;
-            <strong>Remaining queries:</strong> {REMAIN} &nbsp;
-            <strong>Results/query:</strong> {RESULTS}
-          </span>
-        </div>
-        <button
-          className="change-plan-btn"
-          style={{ marginTop: "10px" }}
-          onClick={() => navigate("/pricing")}
-        >
-          {planInfo ? "Change Plan" : "Select a Plan"}
-        </button>
-      </div>
-    );
-  };
-
   return (
     <div className="home-container" id="home">
       <h1 className="main-heading">FETSCR</h1>
       <p className="subtitle">Scraping Data Made Simple</p>
 
-      {renderPlanCard()}
+      {/* Show Plan Info or Select Plan Button */}
+      {planInfo ? (
+        <div className="plan-info" style={{ marginBottom: 12 }}>
+          <strong>Plan:</strong> {planInfo.plan_type || "free"} &nbsp;|&nbsp;
+          <strong>Remaining queries:</strong>{" "}
+          {planInfo.queries_remaining ??
+            Math.max(
+              0,
+              (planInfo.allowed_queries || 0) - (planInfo.queries_used || 0)
+            )}{" "}
+          &nbsp;|&nbsp;
+          <strong>Results/query:</strong>{" "}
+          {planInfo.results_per_query || planInfo.results}
+          &nbsp;&nbsp;
+          <button 
+            className="plan-btn"
+            onClick={() => navigate("/pricing")}
+          >
+            Change Plan
+          </button>
+        </div>
+      ) : (
+        <div style={{ marginBottom: 0 }}>
+          <button
+            className="plan-btn"
+            style={{ marginTop: "-18px" }}
+            onClick={() => navigate("/pricing")}
+          >
+            Select a Plan
+          </button>
+        </div>
+      )}
 
       <form className="search-box" onSubmit={handleSearch}>
         <input
@@ -180,25 +176,26 @@ export default function Home() {
       </form>
 
       {recentQueries.length > 0 && (
-        <div className="recent-queries">
-          <h3>Recently Scraped</h3>
-          <ul>
-            {recentQueries.map((r, i) => (
-              <li key={i}>
-                <button
-                  className="recent-query-btn"
-                  onClick={() => handleSearch(null, r.query)}
-                >
-                  {r.query}
-                </button>
-                <span className="recent-meta">
-                  ({r.count} results, {new Date(r.time).toLocaleString()})
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+  <div className="recent-queries">
+    <h3>Recently Scraped</h3>
+    <ul>
+      {recentQueries.map((r, i) => (
+        <li key={i}>
+          <button
+            className="recent-query-btn"
+            onClick={() => handleSearch(null, r.query, r.keywords)}
+          >
+            {r.query} {r.keywords ? `- ${r.keywords}` : ""}
+          </button>
+          <span className="recent-meta">
+            ({r.count} results, {new Date(r.time).toLocaleString()})
+          </span>
+        </li>
+      ))}
+    </ul>
+  </div>
+)}
+
     </div>
   );
 }
