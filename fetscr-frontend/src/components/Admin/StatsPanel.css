@@ -1,0 +1,70 @@
+/* Container */
+.stats-panel {
+  max-width: 900px;
+  margin: 40px auto;
+  padding: 20px;
+  font-family: "Poppins", sans-serif;
+}
+
+/* Title */
+.stats-title {
+  text-align: center;
+  font-size: 2rem;
+  margin-bottom: 30px;
+  color: #333;
+}
+
+/* Grid Layout */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px;
+}
+
+/* Stat Card */
+.stat-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 30px 20px;
+  text-align: center;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+  transition: transform 0.2s, box-shadow 0.2s;
+  cursor: default;
+}
+
+.stat-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 12px 25px rgba(0, 0, 0, 0.12);
+}
+
+/* Card Title */
+.stat-card h3 {
+  font-size: 1.2rem;
+  color: #555;
+  margin-bottom: 10px;
+}
+
+/* Card Value */
+.stat-card p {
+  font-size: 2rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+/* Color variations */
+.stat-card.users {
+  border-top: 4px solid #4f9cf9;
+}
+.stat-card.queries {
+  border-top: 4px solid #f9a14f;
+}
+.stat-card.revenue {
+  border-top: 4px solid #4ff986;
+}
+
+/* Loading */
+.stats-panel.loading {
+  text-align: center;
+  font-size: 1.2rem;
+  color: #666;
+}

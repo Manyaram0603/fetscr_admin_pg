@@ -1,3 +1,4 @@
+//backend/backend.js
 import express from "express";
 import fetch from "node-fetch";
 import cors from "cors";
@@ -9,6 +10,7 @@ import cluster from "cluster";
 import os from "os";
 import nodemailer from "nodemailer";
 import { initDB, User, Payment, CreditCardPayment, ScrapedQuery } from "./database.js";
+import adminRoutes from "./routes/adminRoutes.js";
 
 dotenv.config();
 
@@ -73,6 +75,8 @@ if (cluster.isPrimary) {
     res.setHeader("Cross-Origin-Embedder-Policy", "unsafe-none");
     next();
   });
+
+  app.use("/admin", adminRoutes);
 
 // ✅ Initialize DB
   initDB();
@@ -170,7 +174,7 @@ if (cluster.isPrimary) {
       const valid = await bcrypt.compare(password, user.password);
       if (!valid) return res.status(400).json({ success: false, error: "Invalid credentials" });
       const token = jwt.sign({ id: user.id, email: user.email }, JWT_SECRET, { expiresIn: "7d" });
-      res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email } });
+      res.json({ success: true, token, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
     } catch (err) {
       console.error("login error:", err);
       res.status(500).json({ success: false, error: err.message });

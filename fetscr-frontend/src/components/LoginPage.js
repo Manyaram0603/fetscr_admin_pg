@@ -52,39 +52,49 @@ const LoginPage = () => {
     setCaptchaError("");
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError("");
-    setSuccess("");
-    setCaptchaError("");
+ const handleSubmit = async (e) => {
+  e.preventDefault();
+  setError("");
+  setSuccess("");
+  setCaptchaError("");
 
-    // Captcha validation
-    if (captchaInput.trim() !== captcha) {
-      setCaptchaError("Invalid captcha!");
+  // --- Captcha check ---
+  if (captchaInput.trim() !== captcha) {
+    setCaptchaError("Invalid captcha!");
+    refreshCaptcha();
+    return;
+  }
+
+  try {
+    const res = await fetch(`${SERVER}/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(formData),
+    });
+
+    const data = await res.json();
+
+    if (!data.success) {
+      setError(data.error || "Login failed");
       refreshCaptcha();
-      return;
-    }
+    } else {
+      setSuccess("Login successful! Redirecting...");
+      
+      // ✅ Save token and user info
+      localStorage.setItem("fetscr_token", data.token);
+      localStorage.setItem("fetscr_user", JSON.stringify(data.user));
 
-    try {
-      const res = await fetch(`${SERVER}/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      });
-      const data = await res.json();
-
-      if (!data.success) {
-        setError(data.error || "Login failed");
+      // ✅ Role-based redirect
+      if (data.user.role === "admin") {
+        navigate("/admin");
       } else {
-        setSuccess("Login successful! Redirecting...");
-        localStorage.setItem("fetscr_token", data.token);
-        localStorage.setItem("fetscr_user", JSON.stringify(data.user));
-        setTimeout(() => navigate("/home"), 1500);
+        navigate("/home");
       }
-    } catch (err) {
-      setError("Server error: " + err.message);
     }
-  };
+  } catch (err) {
+    setError("Server error: " + err.message);
+  }
+};
 
   // --- Password Reset ---
   const handleResetChange = (e) => {

@@ -1,3 +1,4 @@
+//backend/database.js
 import { Pool } from "pg";
 import dotenv from "dotenv";
 
@@ -138,5 +139,37 @@ export const ScrapedQuery = {
     return res.rows;
   },
 };
+
+// Add this inside your User export in database.js
+User.getAllUsers = async function () {
+  const res = await pool.query("SELECT id, name, email, role, plan_type, allowed_queries, queries_used FROM users ORDER BY id DESC");
+  return res.rows;
+};
+
+// ----------------- Admin helpers -----------------
+export const Admin = {
+  // Get all payments with user info
+  async getAllPayments() {
+    const res = await pool.query(`
+      SELECT p.*, u.name AS user_name, u.email AS user_email
+      FROM payments p
+      JOIN users u ON p.user_id = u.id
+      ORDER BY p.id DESC
+    `);
+    return res.rows;
+  },
+
+  // Get all scraped queries with user info
+  async getAllQueries() {
+    const res = await pool.query(`
+      SELECT sq.*, u.name AS user_name, u.email AS user_email
+      FROM scraped_queries sq
+      JOIN users u ON sq.user_id = u.id
+      ORDER BY sq.id DESC
+    `);
+    return res.rows;
+  },
+};
+
 
 export default pool;

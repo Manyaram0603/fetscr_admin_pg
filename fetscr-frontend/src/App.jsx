@@ -16,6 +16,8 @@ import UPIPayment from "./components/UPIPayment";
 import Community from "./components/Community";
 import Docs from "./components/Docs";
 import LandingPage from "./components/LandingPage";
+import AdminDashboard from "./components/Admin/AdminDashboard";
+
 
 // Simple NotFoundPage Component
 function NotFoundPage() {
@@ -31,7 +33,7 @@ function NotFoundPage() {
 // Wrapper to hide Header on Landing/Login/Signup/Reset Password pages
 function Layout({ children }) {
   const location = useLocation();
-  const hideHeaderPaths = ["/", "/login", "/signup", "/reset-password"];
+  const hideHeaderPaths = ["/", "/login", "/signup", "/reset-password", "/admin"];
   const hideHeader = hideHeaderPaths.includes(location.pathname);
 
   return (
@@ -43,14 +45,22 @@ function Layout({ children }) {
 }
 
 // Auth guard for protected routes
-function RequireAuth({ children }) {
+function RequireAuth({ children, adminOnly = false }) {
   const token = localStorage.getItem("fetscr_token");
+  const user = JSON.parse(localStorage.getItem("fetscr_user")); // stored after login
+
   if (!token) {
-    // Not logged in, redirect to login page
     return <Navigate to="/login" replace />;
   }
+
+  if (adminOnly && user?.role !== "admin") {
+    // If trying to access admin but not admin
+    return <Navigate to="/home" replace />;
+  }
+
   return children;
 }
+
 
 function App() {
   const token = localStorage.getItem("fetscr_token");
@@ -161,6 +171,16 @@ function App() {
               </RequireAuth>
             }
           />
+          <Route
+            path="/admin/*"
+            element={
+              <RequireAuth adminOnly={true}>
+                <AdminDashboard />
+              </RequireAuth>
+            }
+          />
+
+
 
           {/* 404 Route */}
           <Route path="/404" element={<NotFoundPage />} />
